@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Jogo de Emojis</title>
+    <!-- Carregamento do Tailwind CSS para estilo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Configuração de fonte para emojis */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-user-select: none; /* Desabilita seleção de texto em dispositivos móveis */
+            user-select: none;
+            /* 1. Fundo Retro 16-bit (Gerado por CSS) */
+            background-color: #1a1a2e; /* Base Dark Purple/Synthwave */
+            /* Padrão de grade sutil para simular textura digital/pixelizada */
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px; /* Tamanho da célula da grade (o "pixel") */
+            background-attachment: fixed;
+            position: relative; /* Para que o ::before funcione */
+        }
+        
+        /* 2. Camada de Opacidade (Overlay) para Suavizar o Fundo (Opacidade 40% como solicitado) */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.4); /* Preto com 40% de opacidade */
+            z-index: -1; /* Fica atrás do conteúdo */
+        }
+
+        /* Estilo da célula do Campo Minado */
+        .minesweeper-cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+        /* Cores dos números do Campo Minado */
+        .count-1 { color: blue; }
+        .count-2 { color: green; }
+        .count-3 { color: red; }
+        .count-4 { color: darkblue; }
+        .count-5 { color: darkred; }
+        .count-6 { color: teal; }
+        .count-7 { color: black; }
+        .count-8 { color: gray; }
+        /* Estilo do botão de reinício flutuante */
+        .floating-reset {
+            position: fixed;
+            bottom: 70px; /* Ajustado para não colidir com o banner de anúncios */
+            right: 20px;
+            z-index: 10;
+        }
+        /* Garantir que o conteúdo principal e a barra lateral sejam opacos */
+        #game-container, #non-game-page-content, #sidebar-menu > div {
+            background-color: white; /* Garante que o conteúdo tenha fundo branco opaco */
+        }
+    </style>
+</head>
+<!-- Aumentamos o padding inferior (pb-[60px]) para garantir que o rodapé fixo não cubra o conteúdo -->
+<body class="min-h-screen flex flex-col items-center pt-4 pb-[60px]">
+
+    <!-- 1. Ícone do Menu Sanduíche -->
+    <button onclick="openSidebar()" class="fixed top-4 left-4 p-2 bg-indigo-600 text-white rounded-full shadow-lg z-50 transition hover:bg-indigo-700">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" />
+        </svg>
+    </button>
+    
+    <!-- 2. Sidebar Menu (Oculto por padrão, desliza da esquerda) -->
+    <div id="sidebar-menu" class="fixed inset-0 transform -translate-x-full transition-transform duration-300 z-[60]">
+        <!-- Overlay para fechar ao clicar fora -->
+        <div class="absolute inset-0 bg-black bg-opacity-50" onclick="closeSidebar()"></div>
+        
+        <!-- Conteúdo do Menu -->
+        <div class="relative w-64 h-full bg-white shadow-2xl p-6 flex flex-col space-y-4">
+            <h2 class="text-2xl font-bold text-indigo-700 border-b pb-2">Menu Principal</h2>
+            
+            <button onclick="navigateTo('games')" class="text-left py-2 px-3 rounded-lg hover:bg-gray-100 transition font-semibold text-gray-700">
+                🕹️ Jogos
+            </button>
+            
+            <button onclick="navigateTo('developer')" class="text-left py-2 px-3 rounded-lg hover:bg-gray-100 transition font-semibold text-gray-700">
+                👨‍💻 Desenvolvedor
+            </button>
+            
+            <button onclick="navigateTo('cookies')" class="text-left py-2 px-3 rounded-lg hover:bg-gray-100 transition font-semibold text-gray-700">
+                🍪 Política de Cookies
+            </button>
+            
+            <button onclick="navigateTo('learning')" class="text-left py-2 px-3 rounded-lg hover:bg-gray-100 transition font-semibold text-gray-700">
+                📚 Aprendizado
+            </button>
+            
+            <button onclick="closeSidebar()" class="mt-auto bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg">
+                Fechar Menu
+            </button>
+        </div>
+    </div>
+    
+    <!-- Wrapper do Conteúdo Principal (Centraliza o Título e Containers de Jogo/Páginas) -->
+    <div class="w-full max-w-xl px-4 flex flex-col items-center mt-12 z-10"> 
+        
+        <h1 class="text-3xl font-extrabold text-center text-white bg-black bg-opacity-70 p-3 rounded-xl mb-4 shadow-xl">
+            🕹️ Arcade de Emojis
+        </h1>
+
+        <!-- Container para a Visualização de JOGOS (Visível por padrão) -->
+        <div id="game-view-container" class="w-full flex flex-col items-center">
+            
+            <div id="nav-buttons" class="flex justify-center space-x-2 sm:space-x-4 mb-4">
+                <button onclick="setGame('memory')" id="btn-memory" class="nav-btn bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-150">
+                    Jogo da Memória
+                </button>
+                <button onclick="setGame('tictactoe')" id="btn-tictactoe" class="nav-btn bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-150">
+                    Jogo da Velha
+                </button>
+                <button onclick="setGame('minesweeper')" id="btn-minesweeper" class="nav-btn bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-150">
+                    Campo Minado
+                </button>
+            </div>
+
+            <!-- Barra de Status: Timer do Jogo -->
+            <div id="status-bar" class="w-full max-w-xl mb-6 p-3 bg-white rounded-xl shadow-lg text-center hidden">
+                <div class="flex justify-center items-center space-x-4">
+                    <span class="text-lg font-bold text-gray-700">⏱️ Tempo de Jogo:</span>
+                    <span id="game-timer-display" class="text-2xl font-extrabold text-indigo-600">00:00</span>
+                </div>
+            </div>
+
+            <!-- Área de Exibição do Jogo -->
+            <main id="game-container" class="w-full max-w-xl bg-white p-4 rounded-xl shadow-2xl flex flex-col items-center">
+                <!-- O conteúdo dinâmico do jogo será inserido aqui -->
+            </main>
+        </div>
+
+        <!-- Container para Páginas Não-Jogo (Oculto por padrão) -->
+        <div id="non-game-page-content" class="w-full hidden bg-white p-6 rounded-xl shadow-2xl">
+            <!-- Conteúdo dinâmico das páginas Developer/Cookies/Learning será inserido aqui -->
+        </div>
+    </div>
+
+    <!-- Botão de Reinício Flutuante (para conveniência) -->
+    <button id="reset-button" onclick="resetCurrentGame()" class="floating-reset bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-full shadow-lg transition duration-150 z-20">
+        🔄 Reiniciar
+    </button>
+
+    <!-- Banner de Publicidade Fixo (Simulado) -->
+    <footer id="ad-banner" class="fixed bottom-0 left-0 right-0 h-[50px] flex items-center justify-center bg-yellow-400 text-center text-sm font-bold shadow-2xl z-40">
+        [Espaço para Banner de Publicidade Fixo - 320x50]
+    </footer>
+
+    <!-- Modal de Mensagem Padrão (Substitui alert() e confirm()) -->
+    <div id="game-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center p-4 z-50" onclick="closeModal()">
+        <div class="bg-white p-8 rounded-xl shadow-2xl text-center max-w-sm w-full" onclick="event.stopPropagation()">
+            <h3 id="modal-title" class="text-2xl font-bold mb-4 text-gray-800"></h3>
+            <p id="modal-message" class="text-lg mb-6 text-gray-600"></p>
+            <button onclick="closeModal()" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">
+                Fechar
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Publicidade Temporizado -->
+    <div id="timed-ad-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl text-center max-w-xs w-full border-4 border-yellow-500 relative" onclick="event.stopPropagation()">
+            <h3 class="text-xl font-extrabold mb-3 text-red-600">🔔 Anúncio 🔔</h3>
+            <p class="text-base mb-4 text-gray-700">
+                Agradecemos por apoiar o jogo!
+            </p>
+            <!-- Conteúdo do Anúncio Simulad0 -->
+            <div class="bg-gray-200 h-24 flex items-center justify-center rounded-lg mb-4 text-gray-500 italic border border-gray-400">
+                [Publicidade 300x100 - Espaço para AdMob]
+            </div>
+            <p id="ad-countdown" class="text-sm font-bold text-gray-500">
+                Fechamento automático em 10 segundos...
+            </p>
+            <button onclick="closeTimedAd()" class="mt-3 bg-red-500 hover:bg-red-600 text-white font-bold py-1 px-3 rounded-lg text-sm">
+                Pular Anúncio (Manual)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Variáveis Globais de Estado ---
+        let currentGameMode = '';
+        const gameContainer = document.getElementById('game-container');
+        const navButtons = document.querySelectorAll('.nav-btn');
+
+        // --- Variáveis de Jogo e Timer ---
+        let gameTimerInterval = null;
+        let gameTimeSeconds = 0;
+        let isFirstMove = true; // Flag para rastrear o primeiro movimento da partida
+
+        // --- Variáveis de Publicidade ---
+        let adTimerInterval;
+        let adCountdownTimeout;
+        const AD_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
+        const AD_DURATION_SECONDS = 10; // 10 segundos para o fechamento automático
+
+        // --- Variáveis do Jogo da Memória ---
+        const MEMORY_EMOJIS = ['❤️', '✨', '✅', '😂', '⭐', '🌼', '🐶', '🍕']; // 8 pares
+        let memoryBoard = [];
+        let flippedCards = [];
+        let matchesFound = 0;
+        let isProcessingFlip = false;
+
+        // --- Variáveis do Jogo da Velha (Tic-Tac-Toe) ---
+        const TT_PLAYER_X = '❌';
+        const TT_PLAYER_O = '⭕';
+        let ttBoard = ['', '', '', '', '', '', '', '', '']; // 9 células
+        let ttCurrentPlayer = TT_PLAYER_X;
+        let ttGameActive = true;
+
+        // --- Variáveis do Campo Minado (Minesweeper) ---
+        const MS_EMOJIS = { MINE: '💣', FLAG: '🚩', COVERED: '⬜' };
+        let msBoard = [];
+        let msRows = 10;
+        let msCols = 10;
+        let msMines = 15;
+        let msGameActive = true;
+        let msIsFlagMode = false;
+
+        // --- LÓGICA DO MENU E NAVEGAÇÃO (NOVO) ---
+        
+        function openSidebar() {
+            document.getElementById('sidebar-menu').classList.remove('-translate-x-full');
+        }
+
+        function closeSidebar() {
+            document.getElementById('sidebar-menu').classList.add('-translate-x-full');
+        }
+
+        function navigateTo(pageId) {
+            closeSidebar();
+            
+            const gameView = document.getElementById('game-view-container');
+            const pageContent = document.getElementById('non-game-page-content');
+            const resetButton = document.getElementById('reset-button');
+            const statusBar = document.getElementById('status-bar');
+
+            if (pageId === 'games') {
+                // Alterna para a visualização de Jogos
+                pageContent.classList.add('hidden');
+                gameView.classList.remove('hidden');
+                resetButton.classList.remove('hidden');
+                
+                // Reexibe o timer se o jogo já tiver começado
+                if (!isFirstMove) {
+                     statusBar.classList.remove('hidden');
+                }
+                
+            } else {
+                // Alterna para uma página de Menu
+                gameView.classList.add('hidden');
+                pageContent.classList.remove('hidden');
+                resetButton.classList.add('hidden');
+                statusBar.classList.add('hidden');
+                
+                // Para o timer do jogo ao sair da visualização de jogos
+                stopTimer(); 
+                
+                // Renderiza o conteúdo específico da página
+                switch (pageId) {
+                    case 'developer':
+                        renderDeveloperPage(pageContent);
+                        break;
+                    case 'cookies':
+                        renderCookiesPage(pageContent);
+                        break;
+                    case 'learning':
+                        renderLearningPage(pageContent);
+                        break;
+                }
+            }
+        }
+
+        function renderDeveloperPage(container) {
+            container.innerHTML = `
+                <h2 class="text-3xl font-bold mb-4 text-indigo-700">👨‍💻 Desenvolvedor</h2>
+                <p class="mb-6 p-3 border-l-4 border-red-500 bg-red-50 text-red-800 italic">
+                    Este jogo foi desenvolvido e distribuído por Money Na Net - Pejotta. Um desenvolvedor independente, sem vínculos com o Google.
+                </p>
+                <div class="space-y-4">
+                    <p class="text-lg font-semibold text-gray-700">Contatos:</p>
+                    <a href="https://youtube.com/@moneynanet" target="_blank" class="block text-indigo-600 hover:text-indigo-800 transition duration-150">
+                        ▶️ YouTube: youtube.com/@moneynanet
+                    </a>
+                    <a href="https://instagram.com/eupaulojhonatan" target="_blank" class="block text-indigo-600 hover:text-indigo-800 transition duration-150">
+                        📸 Instagram: instagram.com/eupaulojhonatan
+                    </a>
+                    <a href="https://facebook.com/eupaulojhonatan2.0" target="_blank" class="block text-indigo-600 hover:text-indigo-800 transition duration-150">
+                        📘 Facebook: facebook.com/eupaulojhonatan2.0
+                    </a>
+                    <a href="mailto:moneynanet.yt@gmail.com" class="block text-indigo-600 hover:text-indigo-800 transition duration-150">
+                        📧 E-mail: moneynanet.yt@gmail.com
+                    </a>
+                </div>
+            `;
+        }
+
+        function renderCookiesPage(container) {
+            container.innerHTML = `
+                <h2 class="text-3xl font-bold mb-4 text-indigo-700">🍪 Política de Cookies</h2>
+                <p class="text-lg text-gray-700 p-4 border-l-4 border-green-500 bg-green-50">
+                    Este jogo **não coleta cookies** e **não armazena nenhum dado do usuário**. 
+                    Toda jogabilidade aqui executada é aberta e sem a necessidade de login. Exclua-o quando quiser.
+                </p>
+                <p class="mt-4 text-sm text-gray-500">
+                    Sua privacidade é importante. A única informação retida é a seleção do seu jogo atual, que é temporária.
+                </p>
+            `;
+        }
+
+        function renderLearningPage(container) {
+            container.innerHTML = `
+                <h2 class="text-3xl font-bold mb-6 text-indigo-700">📚 Aprendizado & Oportunidades</h2>
+                
+                <!-- Item 1: Criar seu Próprio Jogo -->
+                <div class="bg-blue-50 p-4 rounded-lg shadow-md mb-6 border-2 border-blue-200">
+                    <h3 class="text-xl font-semibold mb-2 text-blue-800">🎮 Quer criar seu próprio jogo?</h3>
+                    <p class="text-gray-700 mb-3">
+                        Se você está jogando meu jogo e vendo meus anúncios, você pode criar o seu próprio jogo e lucrar com seus próprios anúncios. 
+                        Saiba como » 
+                        <a href="https://chk.eduzz.com/39YDR4YQ9O" target="_blank" class="text-blue-600 font-bold hover:text-blue-800 underline transition duration-150">
+                            Clique aqui
+                        </a>
+                    </p>
+                </div>
+
+                <!-- Item 2: Viver de Blog -->
+                <div class="bg-purple-50 p-4 rounded-lg shadow-md border-2 border-purple-200">
+                    <h3 class="text-xl font-semibold mb-2 text-purple-800">✍️ Viver de Blog em 2026 - Sim! É possível.</h3>
+                    <p class="text-gray-700 mb-3">
+                        Quer aprender a criar um blog profissional e viver de renda passiva em 2026? Eu te ensino passo a passo. Basta
+                        <a href="https://chk.eduzz.com/7WXQNPA49A" target="_blank" class="text-purple-600 font-bold hover:text-purple-800 underline transition duration-150">
+                            clicar aqui
+                        </a>
+                    </p>
+                </div>
+            `;
+        }
+
+        // --- UTILS ---
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function showModal(title, message) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            document.getElementById('game-modal').classList.remove('hidden');
+            stopTimer(); // Para o timer ao mostrar o resultado do jogo
+        }
+
+        function closeModal() {
+            document.getElementById('game-modal').classList.add('hidden');
+        }
+        
+        // --- LÓGICA DO TIMER DE JOGO ---
+        function formatTime(totalSeconds) {
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function updateTimerDisplay() {
+            document.getElementById('game-timer-display').textContent = formatTime(gameTimeSeconds);
+        }
+
+        function startTimer() {
+            if (gameTimerInterval !== null) return; // Já está rodando
+
+            gameTimerInterval = setInterval(() => {
+                gameTimeSeconds++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (gameTimerInterval !== null) {
+                clearInterval(gameTimerInterval);
+                gameTimerInterval = null;
+            }
+        }
+
+        function resetTimer() {
+            stopTimer();
+            gameTimeSeconds = 0;
+            isFirstMove = true;
+            document.getElementById('game-timer-display').textContent = '00:00';
+            // Oculta o timer ao iniciar um novo jogo até o primeiro movimento
+            document.getElementById('status-bar').classList.add('hidden');
+        }
+
+        function handleFirstMove() {
+            if (isFirstMove) {
+                isFirstMove = false;
+                startTimer();
+                // Mostra o timer
+                document.getElementById('status-bar').classList.remove('hidden');
+            }
+        }
+        // --- FIM LÓGICA DO TIMER DE JOGO ---
+        
+        // --- LÓGICA DE PUBLICIDADE ---
+        function closeTimedAd() {
+            document.getElementById('timed-ad-modal').classList.add('hidden');
+            clearInterval(adCountdownTimeout);
+            resetAdTimer(); // Reinicia o timer de 5 minutos
+        }
+
+        function showTimedAd() {
+            // Evita mostrar o pop-up se a modal padrão (vitória/derrota) já estiver aberta
+            if (!document.getElementById('game-modal').classList.contains('hidden')) {
+                resetAdTimer(); // Apenas reseta o timer de 5 minutos e sai
+                return;
+            }
+
+            // Garante que qualquer contagem regressiva anterior seja limpa
+            clearInterval(adCountdownTimeout);
+            
+            // Exibe a modal
+            document.getElementById('timed-ad-modal').classList.remove('hidden');
+            const countdownEl = document.getElementById('ad-countdown');
+            
+            let timeLeft = AD_DURATION_SECONDS;
+            
+            // Exibição inicial
+            countdownEl.textContent = `Fechamento automático em ${timeLeft} segundos...`;
+
+            // Lógica de contagem regressiva (a cada 1 segundo)
+            adCountdownTimeout = setInterval(() => {
+                timeLeft--;
+                countdownEl.textContent = `Fechamento automático em ${timeLeft} segundos...`;
+                
+                if (timeLeft <= 0) {
+                    closeTimedAd();
+                }
+            }, 1000);
+
+            // Reseta o timer de 5 minutos
+            resetAdTimer();
+        }
+
+        function startAdTimer() {
+            // Limpa o timer existente, se houver
+            if (adTimerInterval) {
+                clearInterval(adTimerInterval);
+            }
+            // Inicia o timer periódico de 5 minutos
+            adTimerInterval = setInterval(() => {
+                // Chama o anúncio se não estiver em outro modal
+                if (document.getElementById('game-modal').classList.contains('hidden')) {
+                    showTimedAd();
+                }
+            }, AD_INTERVAL_MS);
+        }
+
+        function resetAdTimer() {
+            // Limpa e reinicia o timer de 5 minutos
+            clearInterval(adTimerInterval);
+            startAdTimer();
+        }
+        // --- FIM LÓGICA DE PUBLICIDADE ---
+
+
+        function setGame(mode) {
+            // Se estiver em modo de página, navega para jogos primeiro
+            navigateTo('games');
+            
+            // Sempre reseta o timer do jogo ao mudar o modo
+            resetTimer(); 
+            
+            currentGameMode = mode;
+            navButtons.forEach(btn => btn.classList.remove('bg-indigo-700', 'shadow-inner'));
+            document.getElementById(`btn-${mode}`).classList.add('bg-indigo-700', 'shadow-inner');
+
+            gameContainer.innerHTML = '';
+            
+            // Oculta o modal de anúncio se estiver aberto ao mudar de jogo
+            document.getElementById('timed-ad-modal').classList.add('hidden');
+
+            switch (mode) {
+                case 'memory':
+                    initMemoryGame();
+                    break;
+                case 'tictactoe':
+                    initTicTacToeGame();
+                    break;
+                case 'minesweeper':
+                    initMinesweeperGame();
+                    break;
+            }
+        }
+
+        function resetCurrentGame() {
+            setGame(currentGameMode);
+        }
+
+        // --- JOGO DA MEMÓRIA (MEMORY) ---
+
+        function initMemoryGame() {
+            const pairs = 6; // Usaremos 6 pares para um tabuleiro 4x3 (12 cartas)
+            const gameEmojis = [...MEMORY_EMOJIS.slice(0, pairs), ...MEMORY_EMOJIS.slice(0, pairs)];
+            shuffle(gameEmojis);
+
+            memoryBoard = [];
+            for (let i = 0; i < gameEmojis.length; i++) {
+                memoryBoard.push({
+                    id: i,
+                    emoji: gameEmojis[i],
+                    isFlipped: false,
+                    isMatched: false,
+                });
+            }
+            flippedCards = [];
+            matchesFound = 0;
+            isProcessingFlip = false;
+            
+            isFirstMove = true; 
+            
+            renderMemoryBoard();
+        }
+
+        function renderMemoryBoard() {
+            let html = `
+                <h2 class="text-2xl font-bold mb-4">Jogo da Memória</h2>
+                <div id="memory-status" class="text-lg mb-4">Pares Encontrados: ${matchesFound}/${memoryBoard.length / 2}</div>
+                <div class="grid grid-cols-4 gap-3 p-4 bg-indigo-100 rounded-lg w-full aspect-square" style="max-width: 400px;">
+            `;
+
+            memoryBoard.forEach((card, index) => {
+                const content = card.isFlipped || card.isMatched ? card.emoji : '?';
+                const bgColor = card.isMatched ? 'bg-green-300' : 'bg-indigo-400 hover:bg-indigo-500';
+                const cursor = card.isFlipped || card.isMatched ? 'cursor-default' : 'cursor-pointer';
+                
+                html += `
+                    <div onclick="handleMemoryClick(${index})" 
+                         class="flex justify-center items-center text-3xl sm:text-4xl aspect-square rounded-lg shadow-md transition duration-150 ${bgColor} text-white font-bold ${cursor}">
+                        ${content}
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            gameContainer.innerHTML = html;
+            updateTimerDisplay(); // Atualiza o display no render
+        }
+
+        function handleMemoryClick(index) {
+            handleFirstMove(); // Inicia o timer no primeiro clique
+
+            if (isProcessingFlip || memoryBoard[index].isFlipped || memoryBoard[index].isMatched) {
+                return;
+            }
+
+            const clickedCard = memoryBoard[index];
+            clickedCard.isFlipped = true;
+            flippedCards.push(clickedCard);
+            renderMemoryBoard();
+
+            if (flippedCards.length === 2) {
+                isProcessingFlip = true;
+                const [card1, card2] = flippedCards;
+
+                if (card1.emoji === card2.emoji) {
+                    // Combinação!
+                    matchesFound++;
+                    card1.isMatched = true;
+                    card2.isMatched = true;
+                    flippedCards = [];
+                    isProcessingFlip = false;
+
+                    renderMemoryBoard();
+
+                    if (matchesFound === memoryBoard.length / 2) {
+                        // FIM DE JOGO: VITORIA
+                        showModal('🎉 Vitória!', 'Parabéns, você encontrou todos os pares!');
+                        showTimedAd();
+                    }
+
+                } else {
+                    // Diferentes, vira de volta
+                    setTimeout(() => {
+                        card1.isFlipped = false;
+                        card2.isFlipped = false;
+                        flippedCards = [];
+                        isProcessingFlip = false;
+                        renderMemoryBoard();
+                    }, 1000);
+                }
+            }
+        }
+
+        // --- JOGO DA VELHA (TIC-TAC-TOE) ---
+
+        const TT_WIN_CONDITIONS = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Linhas
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Colunas
+            [0, 4, 8], [2, 4, 6]             // Diagonais
+        ];
+
+        function initTicTacToeGame() {
+            ttBoard = ['', '', '', '', '', '', '', '', ''];
+            ttCurrentPlayer = TT_PLAYER_X;
+            ttGameActive = true;
+            isFirstMove = true;
+            renderTicTacToeBoard();
+        }
+
+        function checkTicTacToeWin() {
+            for (let i = 0; i < TT_WIN_CONDITIONS.length; i++) {
+                const [a, b, c] = TT_WIN_CONDITIONS[i];
+                if (ttBoard[a] && ttBoard[a] === ttBoard[b] && ttBoard[a] === ttBoard[c]) {
+                    // FIM DE JOGO: VITORIA
+                    ttGameActive = false;
+                    showModal('🎉 Vencedor!', `O jogador ${ttBoard[a]} venceu!`);
+                    showTimedAd();
+                    return true;
+                }
+            }
+            if (!ttBoard.includes('')) {
+                // FIM DE JOGO: EMPATE
+                ttGameActive = false;
+                showModal('🤝 Empate!', 'O jogo terminou em empate.');
+                showTimedAd();
+                return true;
+            }
+            return false;
+        }
+
+        function handleTicTacToeClick(index) {
+            handleFirstMove(); // Inicia o timer no primeiro clique
+
+            if (!ttGameActive || ttBoard[index] !== '') return;
+
+            ttBoard[index] = ttCurrentPlayer;
+            
+            if (checkTicTacToeWin()) {
+                renderTicTacToeBoard();
+                return;
+            }
+
+            ttCurrentPlayer = ttCurrentPlayer === TT_PLAYER_X ? TT_PLAYER_O : TT_PLAYER_X;
+            renderTicTacToeBoard();
+        }
+
+        function renderTicTacToeBoard() {
+            let html = `
+                <h2 class="text-2xl font-bold mb-4">Jogo da Velha</h2>
+                <div id="tt-status" class="text-xl mb-4 text-gray-700 font-semibold">
+                    Turno: ${ttCurrentPlayer}
+                </div>
+                <div class="grid grid-cols-3 gap-2 p-3 bg-gray-300 rounded-lg w-full aspect-square" style="max-width: 300px;">
+            `;
+
+            ttBoard.forEach((cell, index) => {
+                const bgColor = cell === TT_PLAYER_X ? 'bg-red-200' : (cell === TT_PLAYER_O ? 'bg-blue-200' : 'bg-white hover:bg-gray-100');
+                const cursor = cell === '' && ttGameActive ? 'cursor-pointer' : 'cursor-default';
+                
+                html += `
+                    <div onclick="handleTicTacToeClick(${index})" 
+                         class="flex justify-center items-center text-5xl font-extrabold aspect-square rounded-md shadow-inner transition duration-150 ${bgColor} ${cursor}">
+                        ${cell}
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            gameContainer.innerHTML = html;
+            updateTimerDisplay();
+        }
+
+        // --- CAMPO MINADO (MINESWEEPER) ---
+
+        function initMinesweeperGame() {
+            // Configurações e estado inicial
+            msRows = 10;
+            msCols = 10;
+            msMines = 15;
+            msGameActive = true;
+            msIsFlagMode = false;
+            isFirstMove = true;
+
+            // 1. Inicializar o tabuleiro (todas as células 'vazias')
+            msBoard = [];
+            for (let r = 0; r < msRows; r++) {
+                for (let c = 0; c < msCols; c++) {
+                    msBoard.push({
+                        isMine: false,
+                        isRevealed: false,
+                        isFlagged: false,
+                        mineCount: 0,
+                        id: r * msCols + c
+                    });
+                }
+            }
+
+            // 2. Colocar as minas aleatoriamente
+            const mineIndices = [];
+            while (mineIndices.length < msMines) {
+                const randIndex = Math.floor(Math.random() * msBoard.length);
+                if (!mineIndices.includes(randIndex)) {
+                    mineIndices.push(randIndex);
+                    msBoard[randIndex].isMine = true;
+                }
+            }
+
+            // 3. Calcular a contagem de minas vizinhas
+            msBoard.forEach((cell, index) => {
+                if (cell.isMine) return;
+
+                const r = Math.floor(index / msCols);
+                const c = index % msCols;
+                let count = 0;
+
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr === 0 && dc === 0) continue;
+
+                        const nr = r + dr;
+                        const nc = c + dc;
+
+                        if (nr >= 0 && nr < msRows && nc >= 0 && nc < msCols) {
+                            const neighborIndex = nr * msCols + nc;
+                            if (msBoard[neighborIndex] && msBoard[neighborIndex].isMine) {
+                                count++;
+                            }
+                        }
+                    }
+                }
+                cell.mineCount = count;
+            });
+
+            renderMinesweeperBoard();
+        }
+
+        function renderMinesweeperBoard() {
+            const minesLeft = msMines - msBoard.filter(c => c.isFlagged).length;
+
+            let html = `
+                <h2 class="text-2xl font-bold mb-4">Campo Minado</h2>
+                <div class="flex justify-between w-full max-w-lg mb-4 p-2 bg-gray-200 rounded-lg">
+                    <div class="text-xl font-semibold">💣 Minhas Restantes: ${minesLeft}</div>
+                    <button onclick="toggleFlagMode()" class="px-4 py-1 rounded-full text-white font-bold transition duration-150 shadow-lg ${msIsFlagMode ? 'bg-red-600 hover:bg-red-700' : 'bg-green-500 hover:bg-green-600'}">
+                        Modo: ${msIsFlagMode ? '🚩 Bandeira' : '⛏️ Revelar'}
+                    </button>
+                </div>
+                <div class="grid grid-cols-${msCols} gap-px bg-gray-500 rounded-lg overflow-hidden w-full aspect-square" style="max-width: 400px;">
+            `;
+
+            msBoard.forEach((cell, index) => {
+                let content = MS_EMOJIS.COVERED;
+                let bgColor = 'bg-gray-300 hover:bg-gray-400';
+                let textColor = 'text-black';
+                
+                if (cell.isRevealed) {
+                    bgColor = 'bg-white';
+                    if (cell.isMine) {
+                        content = MS_EMOJIS.MINE;
+                        bgColor = 'bg-red-500'; // Fim do jogo
+                    } else if (cell.mineCount > 0) {
+                        content = cell.mineCount.toString();
+                        textColor = `count-${cell.mineCount}`;
+                    } else {
+                        content = ''; // Célula vazia revelada
+                    }
+                } else if (cell.isFlagged) {
+                    content = MS_EMOJIS.FLAG;
+                    bgColor = 'bg-yellow-400 hover:bg-yellow-500';
+                }
+
+                html += `
+                    <div onclick="handleMinesweeperClick(${index})" 
+                         class="minesweeper-cell aspect-square ${bgColor} ${textColor} text-xl sm:text-2xl">
+                        ${content}
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            gameContainer.innerHTML = html;
+            updateTimerDisplay();
+        }
+
+        function toggleFlagMode() {
+            msIsFlagMode = !msIsFlagMode;
+            renderMinesweeperBoard();
+        }
+
+        function revealCell(index) {
+            const cell = msBoard[index];
+            if (cell.isRevealed || cell.isFlagged || !msGameActive) return;
+
+            cell.isRevealed = true;
+
+            if (cell.isMine) {
+                // FIM DE JOGO: PERDEU
+                msGameActive = false;
+                msBoard.filter(c => c.isMine).forEach(c => c.isRevealed = true); // Revela todas as minas
+                showModal('💥 Game Over!', 'Você atingiu uma mina! Tente novamente.');
+                showTimedAd();
+            } else if (cell.mineCount === 0) {
+                // Se for zero, revelar recursivamente vizinhos
+                const r = Math.floor(index / msCols);
+                const c = index % msCols;
+
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr === 0 && dc === 0) continue;
+
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        
+                        if (nr >= 0 && nr < msRows && nc >= 0 && nc < msCols) {
+                            const neighborIndex = nr * msCols + nc;
+                            revealCell(neighborIndex); // Chamada recursiva
+                        }
+                    }
+                }
+            }
+            checkMinesweeperWin();
+        }
+
+        function checkMinesweeperWin() {
+            const revealedCount = msBoard.filter(c => c.isRevealed && !c.isMine).length;
+            const safeCells = msBoard.length - msMines;
+            
+            if (revealedCount === safeCells) {
+                // FIM DE JOGO: VITORIA
+                msGameActive = false;
+                showModal('🥳 Vitória!', 'Você limpou todo o campo sem explodir!');
+                showTimedAd(); 
+                // Opcional: Colocar bandeira em todas as minas restantes
+                msBoard.filter(c => c.isMine && !c.isFlagged).forEach(c => c.isFlagged = true);
+            }
+        }
+
+        function handleMinesweeperClick(index) {
+            handleFirstMove(); // Inicia o timer no primeiro clique
+
+            if (!msGameActive) return;
+            const cell = msBoard[index];
+
+            if (msIsFlagMode) {
+                // Modo Bandeira
+                if (!cell.isRevealed) {
+                    cell.isFlagged = !cell.isFlagged;
+                }
+            } else {
+                // Modo Revelar
+                if (cell.isFlagged) {
+                    // Clicou numa bandeira, não faz nada
+                } else {
+                    revealCell(index);
+                }
+            }
+            renderMinesweeperBoard();
+        }
+
+        // --- Inicialização ---
+
+        // Inicia o aplicativo no Jogo da Memória
+        document.addEventListener('DOMContentLoaded', () => {
+            setGame('memory');
+            startAdTimer(); // Inicia o timer de publicidade ao carregar a página
+        });
+    </script>
+
+</body>
+</html>
